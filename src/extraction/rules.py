@@ -7,7 +7,9 @@ from src.ingestion.models import DocumentElement, ParsedDocument
 
 def parse_currency(amount_str: str) -> float:
     """Converts a formatted currency string to float handling French and international formats."""
-    clean = re.sub(r"[€$£\s\xa0\u202f]", "", amount_str).strip()
+    # Strip currency symbols, ISO codes, and whitespace (including NBSP / narrow NBSP)
+    clean = re.sub(r"\b(?:EUR|USD|GBP|CHF)\b", "", amount_str, flags=re.IGNORECASE)
+    clean = re.sub(r"[€$£\s\xa0\u202f]", "", clean).strip()
     if not clean:
         return 0.0
 
@@ -21,8 +23,16 @@ def parse_currency(amount_str: str) -> float:
                 # e.g. 1,250.50 -> 1250.50 (US/UK format with thousand comma)
                 clean = clean.replace(",", "")
         elif "," in clean:
-            # e.g. 1250,50 or 10 000,00 -> comma is decimal separator
-            clean = clean.replace(",", ".")
+            parts = clean.split(",")
+            if len(parts) > 2:
+                # e.g. 1,250,000 -> thousands separators
+                clean = clean.replace(",", "")
+            elif len(parts) == 2 and len(parts[1]) == 3 and len(parts[0]) >= 1:
+                # e.g. 10,000 -> US thousands separator without decimals
+                clean = clean.replace(",", "")
+            else:
+                # e.g. 1250,50 or 10 000,00 -> comma is decimal separator
+                clean = clean.replace(",", ".")
 
         return float(clean)
     except ValueError:
@@ -65,12 +75,12 @@ def extract_from_parsed_document(doc: ParsedDocument) -> ExtractionResult:
         chunk_id = el.chunk_id if el else None
 
         ht_match = re.search(
-            r"(?:Total\s+HT|Montant\s+HT|Subtotal|Total\s+Excl\.?\s*VAT)\s*:\s*([\d\s,.]+)\s*(?:€|EUR|\$)?",
+            r"(?:Total\s+HT|Montant\s+HT|Net\s+à\s+payer\s+HT|Subtotal(?:\s+excl\.?\s*tax)?|Total\s+Excl\.?\s*VAT)\s*:\s*[€$£]?\s*([\d\s,.]+)\s*(?:€|EUR|USD|GBP|\$)?",
             text,
             re.IGNORECASE,
         )
         ttc_match = re.search(
-            r"(?:Total\s+TTC|Montant\s+TTC|Total\s+Incl\.?\s*VAT)\s*:\s*([\d\s,.]+)\s*(?:€|EUR|\$)?",
+            r"(?:Total\s+TTC|Montant\s+TTC|Net\s+à\s+payer\s+TTC|Total\s+Incl\.?\s*VAT)\s*:\s*[€$£]?\s*([\d\s,.]+)\s*(?:€|EUR|USD|GBP|\$)?",
             text,
             re.IGNORECASE,
         )
