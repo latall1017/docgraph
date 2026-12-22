@@ -17,6 +17,7 @@ class GraphRetriever:
             return {"status": "not_found", "message": f"Invoice {invoice_id} not found in graph."}
 
         inv_amount = inv_node.get("properties", {}).get("amount_ht", 0.0)
+        inv_date = str(inv_node.get("properties", {}).get("date") or "")
         report: Dict[str, Any] = {
             "invoice_id": invoice_id,
             "invoice_amount_ht": inv_amount,
@@ -134,9 +135,11 @@ class GraphRetriever:
         if amendments:
             # Sort deterministically: chronological date or lexicographical ID
             amendments.sort(key=lambda a: (a["date"], a["id"]))
-            report["applied_amendments"] = [a["id"] for a in amendments]
-
             for a in amendments:
+                # If both invoice and amendment have dates, skip future amendments
+                if inv_date and a["date"] and a["date"] > inv_date:
+                    continue
+                report["applied_amendments"].append(a["id"])
                 if a["new_ceiling"] is not None:
                     effective_ceiling = a["new_ceiling"]
                     report["amendment_id"] = a["id"]

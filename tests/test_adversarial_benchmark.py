@@ -120,6 +120,21 @@ class TestMultiHopAuditTraps:
         assert report["po_amount_ht"] is None
         assert report["contract_id"] is None
 
+    def test_future_amendment_does_not_justify_earlier_invoice(self):
+        """An amendment signed after the invoice date must not apply retroactively."""
+        kg = KnowledgeGraph()
+        kg.graph.add_node("CON-DATE-1", entity_type="Contract", name="Contract CON-DATE-1", properties={"maximum_amount": 20000.0})
+        kg.graph.add_node("AVN-FUT-1", entity_type="Amendment", name="AVN-FUT-1", properties={"new_maximum_amount": 50000.0, "date": "2026-09-01"})
+        kg.graph.add_edge("AVN-FUT-1", "CON-DATE-1", relation_type="MODIFIES", evidence="Future amendment")
+
+        kg.graph.add_node("FAC-EARLY-1", entity_type="Invoice", name="FAC-EARLY-1", properties={"amount_ht": 30000.0, "date": "2026-03-15"})
+        kg.graph.add_edge("FAC-EARLY-1", "CON-DATE-1", relation_type="GOVERNED_BY", evidence="Direct contract link")
+
+        report = GraphRetriever(kg).audit_invoice("FAC-EARLY-1")
+        assert report["effective_ceiling"] == 20000.0
+        assert report["exceeds_contract"] is True
+        assert report["applied_amendments"] == []
+
     def test_nonexistent_invoice_returns_not_found(self):
         kg = KnowledgeGraph()
         report = GraphRetriever(kg).audit_invoice("FAC-2026-O1")  # Letter O instead of 0

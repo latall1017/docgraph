@@ -38,8 +38,11 @@ class HybridRetriever:
         detected_entity_type = plan.entity_type
         detected_invoice = plan.entity_id if plan.entity_type == "Invoice" else None
 
-        # 2. Dense vector search
-        vector_results = self.vector_retriever.search(query, top_k=top_k)
+        # 2. Dense vector search (skip on pure GRAPH_AUDIT when an entity is already resolved)
+        if plan.route == RouteType.GRAPH_AUDIT and plan.entity_id:
+            vector_results = []
+        else:
+            vector_results = self.vector_retriever.search(query, top_k=top_k)
 
         # 3. Graph retrieval dispatch according to plan
         graph_audit = None
